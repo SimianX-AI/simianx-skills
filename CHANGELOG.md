@@ -4,6 +4,12 @@ The version here, in `skills/simianx/SKILL.md` (`metadata.version`), in `example
 in every plugin manifest (see `RELEASING.md`) and in the git tag is always the same number; `scripts/check_version.py` refuses a release when they differ. The API
 publishes the same number at `GET /v1/skill` and answers `426` to skills older than its minimum.
 
+## 1.0.17 - 2026-12-01
+
+- Added: `GET /v1/autopilots/{id}` and `…/positions` carry `data.capital`: the starting paper balance (`initial`, from the owner's settings), `current`, `return_pct`, `realized_pnl`, `unrealized_pnl` (the open position at a price at most ~15 s old, `unrealized_source` / `mark_price`), `occupied` and `available`. Documented in `references/autopilots.md`.
+- Added: every `/v1/autopilots/{id}` path also accepts the autopilot's `session_id`.
+- Added: the news `asset` filter in `references/news.md` (the feed an article came from; a stock-market story about BTC carries `asset=stock`).
+
 ## 1.0.16 - 2026-11-19
 
 - Changed: the agent brings the daily reward up only when the user asks; `GET /v1/rewards` answers whether today's is still open.
