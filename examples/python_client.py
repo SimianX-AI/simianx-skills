@@ -19,7 +19,7 @@ import websockets
 
 API = os.environ.get("SIMIANX_API", "https://service.simianx.ai")
 KEY = os.environ["SIMIANX_API_KEY"]
-H = {"Authorization": f"Bearer {KEY}", "X-SimianX-Skill": "1.0.17", "Content-Type": "application/json"}
+H = {"Authorization": f"Bearer {KEY}", "X-SimianX-Skill": "1.0.18", "Content-Type": "application/json"}
 
 
 def handle_decision(decision: dict) -> None:

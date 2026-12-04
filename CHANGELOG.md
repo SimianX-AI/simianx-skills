@@ -4,6 +4,12 @@ The version here, in `skills/simianx/SKILL.md` (`metadata.version`), in `example
 in every plugin manifest (see `RELEASING.md`) and in the git tag is always the same number; `scripts/check_version.py` refuses a release when they differ. The API
 publishes the same number at `GET /v1/skill` and answers `426` to skills older than its minimum.
 
+## 1.0.18 - 2026-12-03
+
+- Changed: crypto `timing_gate` now gates 1m only; 5m and 15m ignore it and the extension guard and trade on their own entry rules. `skipped: "extension_guard"` documented in `references/autopilots.md` (1m, 1H, 4H).
+- Added: market candles and indicators answer 400 `market_crypto_only` for a stock, naming quick read and live sessions (`references/data.md`).
+- Changed: the MCP tool `autopilots_delete` is now `archive_autopilot` (it archives; `start_autopilot` brings it back). The old name still works.
+
 ## 1.0.17 - 2026-12-01
 
 - Added: `GET /v1/autopilots/{id}` and `…/positions` carry `data.capital`: the starting paper balance (`initial`, from the owner's settings), `current`, `return_pct`, `realized_pnl`, `unrealized_pnl` (the open position at a price at most ~15 s old, `unrealized_source` / `mark_price`), `occupied` and `available`. Documented in `references/autopilots.md`.
