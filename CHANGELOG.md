@@ -4,6 +4,12 @@ The version here, in `skills/simianx/SKILL.md` (`metadata.version`), in `example
 in every plugin manifest (see `RELEASING.md`) and in the git tag is always the same number; `scripts/check_version.py` refuses a release when they differ. The API
 publishes the same number at `GET /v1/skill` and answers `426` to skills older than its minimum.
 
+## 1.0.19 - 2026-12-10
+
+- Changed: API keys per plan: free 5, starter 10, plus 20, pro 100, enterprise 200; `too_many_keys` comes only past that (`references/auth.md`).
+- Added: `GET /v1/market/status` can answer `status: "overnight"` (21:00-04:00 ET into a trading day). It is shown for information only: `is_open` stays false and stock agents and autopilots wait for the pre-market open (`references/data.md`).
+- Changed: the MCP server's tool descriptions and instructions say why a run is followed to its end (its results reach the user only when relayed), call the autopilot's position and orders simulated, and no longer name `start_live_session`, which is not an MCP tool (a live session needs a WebSocket; use `quick_read` or `create_autopilot`).
+
 ## 1.0.18 - 2026-12-03
 
 - Changed: crypto `timing_gate` now gates 1m only; 5m and 15m ignore it and the extension guard and trade on their own entry rules. `skipped: "extension_guard"` documented in `references/autopilots.md` (1m, 1H, 4H).
