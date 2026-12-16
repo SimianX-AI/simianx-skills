@@ -4,6 +4,10 @@ The version here, in `skills/simianx/SKILL.md` (`metadata.version`), in `example
 in every plugin manifest (see `RELEASING.md`) and in the git tag is always the same number; `scripts/check_version.py` refuses a release when they differ. The API
 publishes the same number at `GET /v1/skill` and answers `426` to skills older than its minimum.
 
+## 1.0.20 - 2026-12-15
+
+- Removed: webhooks. `/v1/webhooks` and its MCP tools are gone, an autopilot's `webhook` option is ignored, and plan limits no longer list `webhook_endpoints`. Updates arrive through `GET /v1/updates`, the live WebSocket and the event streams (`GET /v1/autopilots/{id}/events?stream=1`, deep runs, news) (`references/developers.md`). `examples/webhook_verify.py` is gone.
+
 ## 1.0.19 - 2026-12-10
 
 - Changed: API keys per plan: free 5, starter 10, plus 20, pro 100, enterprise 200; `too_many_keys` comes only past that (`references/auth.md`).
