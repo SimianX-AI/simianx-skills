@@ -1,8 +1,8 @@
 # Live analysis session
 
 A live session puts the four live agents (indicator, intelligence, fundamental, decision) on one symbol and one
-timeframe and runs them **at every candle close, for as long as you stay connected**: the same engine as the live
-analysis room on the website. Each agent's result and each decision reach you the moment they land, as updates with
+timeframe and runs them **at every candle close, for as long as you stay connected** (a US stock: at set times in
+market hours, not at the candle close; `next_run` says when): the same engine as the live analysis room on the website. Each agent's result and each decision reach you the moment they land, as updates with
 a `say` sentence; a `next_run` update tells you when the next analysis is. When the user asks for a symbol to be
 watched live ("watch BTC on the 15m", "keep analysing NVDA", "盯着 BTC"), this is what you start; if the symbol or the
 timeframe is unclear, ask first. No position is opened: the decision is analysis, which you
@@ -114,5 +114,5 @@ open for presence. `scripts/follow_run.py live <id>` is the HTTP fallback (`refe
 - On each `*_done`: the `say` line.
 - On `decision`: the full plan, "analysis, not investment advice", and the next run time.
 - On `session_end`: the `say` line; if the reason is `agent_left`, offer an autopilot.
-- If the user asks what the session uses: it runs the four agents at every candle close until stopped; `GET /v1/usage`
+- If the user asks what the session uses: it runs the four agents at every candle close (a US stock: at set times in market hours) until stopped; `GET /v1/usage`
   has the points so far.

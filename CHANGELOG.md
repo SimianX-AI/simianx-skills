@@ -13,6 +13,7 @@ publishes the same number at `GET /v1/skill` and answers `426` to skills older t
 - Added: sector calendar rows carry `decided_on`, the New York day a done row's outcome came out (null otherwise); `outcome` lists `voted` and `unknown`, and `extended` is gone (an extension moves the date). Follows list the asset's ticker and the calendar row's outcome and asset (`references/sectors.md`).
 - Added: sector calendar `date_precision` can be `half` (H1 / H2 guidance); `date` is the window's first day, so `half` 2027-07-01 is H2 2027. Half-year guidance used to arrive as `quarter` on the same first day.
 - Changed: `references/sectors.md` says a free, trial or Explorer account follows on the site (up to 3, email, decisions and date changes); over the API follows stay Starter and above.
+- Fixed: a US stock's live session and autopilot run at set times in market hours, not at the candle close; `SKILL.md` and `references/live.md` say so, and `next_run_at` / `next_run` is the time to give the user.
 - Changed: `references/news.md` says a news request costs the same however many symbols it names, so a watchlist goes in one `symbols=` list, not one request per symbol.
 
 ## 1.0.21 - 2026-12-19
