@@ -51,10 +51,15 @@ A `decision` update's `data` is what code reads (never the `say` text):
 | `stop`, `target` | protective stop and target |
 | `confidence` | 1–10 |
 | `invalidation` | what would void the call |
-| `timeframe`, `expires_at` | the candle the call is for and when it is stale |
+| `timeframe`, `expires_at` | the candle the call is for and until when an `open` may be acted on |
 | `market`, `symbol`, `analysis_id`, `rationale` | identity and the one-paragraph reasoning |
+| `ai_action` | autopilot with AI control only: what was done, after the autopilot's rules (not what the model asked for): e.g. `long`, `hold`, `close`, `reduce`, `update_sl`, `update_tp`, `update_both`, `replace` |
 
-Act only while `now < expires_at`. SimianX supplies analysis and events; your system places and manages the real
+Act on `action: open` only while `now < expires_at`. `action: open` with `ai_action: replace` means the order waited
+already and has these levels now: change yours, do not place a second one. With AI control the trade itself is a
+`position.changed` update: act on that one, never on both. A `position.changed` without `expires_at` (a moved stop or
+target, a reduction, a close, a changed or cancelled order) is carried out however late, by whoever holds that position
+or order (`references/autopilots.md`, Copying an autopilot's trades). SimianX supplies analysis and events; your system places and manages the real
 orders in the user's own account and is the source of truth for fills. Positions recorded inside SimianX (autopilot
 paper books, `/autopilots/{id}/actions`) are simulated.
 

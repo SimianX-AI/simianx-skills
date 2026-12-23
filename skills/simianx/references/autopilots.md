@@ -9,7 +9,7 @@ in the updates feed and in an event log you read with a cursor.
 
 Every analysis and every decision of an autopilot started over the API is an update in `GET /v1/updates`
 (`references/following.md`), with a `say` line: `autopilot.started`, then per cycle `fundamental_done`,
-`indicator_done`, `intelligence_done` (whichever finishes first comes first), `decision` (the full plan), `next_run` (when the next cycle runs), and `position.changed` when the simulated book moves;
+`indicator_done`, `intelligence_done` (whichever finishes first comes first), `decision` (the full plan) or `error` (`data.reason: decision_failed`: it did not finish, nothing was opened or changed), `next_run` (when the next cycle runs), and `position.changed` when the simulated book moves;
 `autopilot.stopped` / `autopilot.paused` at the end. Relay each as it arrives; when you were away, the feed has
 everything you missed, poll it every 10 s exactly (or `wait=30`) and catch up from the cursor. When the user asks
 "what is running?", list the autopilots (symbol, timeframe, since when, next run, last decision).
@@ -76,7 +76,7 @@ Event types: `autopilot.started`, `autopilot.stopped` (`data.reason`: requested 
 `autopilot.config_updated`, `autopilot.action` (what the API was told to do by hand: `data.action`, `data.agent` for runs), `analysis.completed` (`data.agent`, `data.conclusion`, `data.proposal` for the decision agent, `data.points`),
 `analysis.failed`, `signal.fired` (a long/short proposal: side, confidence, entry_price, stop_loss, take_profit; `expires_at` set),
 `position.changed` (`data.operation`: open | add | reduce | close | close_and_reverse | update_sl | update_tp | update_both |
-place_order | fill_order | cancel_order…, with side, quantity, entry_price, stop_loss, take_profit, pnl, capital; `expires_at` set).
+place_order | fill_order | cancel_order…, with side, quantity, entry_price, stop_loss, take_profit, pnl, capital; `expires_at` set only on open, add, place_order and fill_order).
 Every field of these payloads is listed under "Field reference" below.
 
 Cursors are stable for 7 days (the stream holds the recent tail; older cursors are served from the table).
@@ -97,9 +97,10 @@ Cursors are stable for 7 days (the stream holds the recent tail; older cursors a
 
 `POST /v1/autopilots/{id}/actions` (scope `automation:manage`, free, counts as a heavy request). The autopilot's paper
 position is the one the decision agent trades, so what you do here shows up in the agent's own history, is watched by
-the stop-loss / take-profit monitor, and lands in the event log (`position.changed` with `expires_at`, plus an
+the stop-loss / take-profit monitor, and lands in the event log (`position.changed`, plus an
 `autopilot.action` record). Prices are always the server's current price (`data.price`, `data.price_source`:
-`live`, `recent_bar` or `last_close`); you never send one.
+`live` = the market price now, `recent_bar` = a stock's last 1-minute bar, `last_close` = the last stored price); you
+never send one.
 
 | `action` | Fields | Notes |
 |---|---|---|
@@ -143,7 +144,7 @@ shares, `null` means not set. A script can rely on these names without waiting f
 | `stop_loss`, `take_profit` | current levels |
 | `pnl`, `pnl_percentage` | USD and percent: unrealised while open, realised once closed |
 | `position_value_usd`, `fees` | quantity x current price; simulated fees so far (crypto: the perpetual's rate, see Start) |
-| `order_type`, `limit_order_price` | `market`, `limit` or `stop`; the resting price of an entry order |
+| `order_type`, `limit_order_price`, `order_expires_at` | `market`, `limit` or `stop`; the resting price of an entry order; until when it waits (`placed` only) |
 | `close_reason` | `ai_decision`, `manual`, `stop_loss`, `take_profit`, `user_disabled`, `timeframe_changed`, `order_expired`, `order_cancelled`, `connection_closed`, `system_error`; stock also `market_closed`, `orphan_stop_loss`, `orphan_take_profit` (a level hit while nobody watched). `connection_closed`: a crypto position nobody watched until its time limit (see Start) |
 | `timeframe`, `opened_at`, `filled_at`, `closed_at` | |
 | `operations[]` | positions endpoint only: every change, oldest first (below); `holds` + `last_hold` sum up the AI's hold checks |
@@ -167,17 +168,35 @@ answers differently: `action`, `timeframe`, `previous` (or `unchanged: true`), `
 `autopilot`, `cursor`.
 
 **Event** (`GET …/events` → `data.events[]`, then `data.cursor`): `id` (pass as `after`), `type`, `autopilot_id`, `ts`,
-`expires_at` (on `signal.fired` and `position.changed`: act before it or skip the event), `data`:
+`expires_at` (on `signal.fired` and on a `position.changed` that opens or adds: act before it or skip the event; null on
+every other change: if you hold that position or order, same `position_id`, carry it out however late you read it; if
+you skipped its entry, skip these too), `data`:
 
 - `signal.fired`: `agent`, `analysis_id`, `action` (`long`/`short`), `side`, `score`, `confidence` (0–1), `risk_level`,
   `entry_type` (`market`/`limit`/`stop`), `entry_price`, `stop_loss`, `take_profit`, `rationale`.
 - `position.changed`: `symbol`, `market`, `operation` (an operation type above, never `hold` or `wait_order`), `operation_id`,
   `position_id`, `side`, `status`, `execution_price`, `quantity_change`, `quantity`, `entry_price`, `position_value`,
-  `stop_loss`, `take_profit`, `pnl`, `pnl_percentage`, `pnl_at_operation`, `capital_remaining`, `capital_initial`,
-  `current_price`, `rationale`.
+  `stop_loss`, `take_profit` (the levels now), `previous_stop_loss`, `previous_take_profit` (before this change),
+  `order_type` (`limit` / `stop`, on place_order and replace_order), `order_expires_at` (until when a waiting order
+  stands), `pnl`, `pnl_percentage`, `pnl_at_operation`, `capital_remaining`, `capital_initial`, `current_price`, `rationale`.
+  `quantity_change` is null on place_order and replace_order (nothing bought yet) and on fill_order is the size bought.
 - `analysis.completed`: `agent`, `analysis_id`, `timeframe`, `model`, `points`, `skipped` (`timing_gate`,
   `extension_guard`, stock `market_closed` / `market_holiday`, or null), `signal`, `conclusion`, and for the decision agent `proposal` (the `signal.fired` fields;
   `action` may also be `hold`, `wait` or `no_trade`).
+
+**Copying an autopilot's trades.** Code that mirrors the paper book in a real account follows `position.changed`:
+
+- An entry (`open`, `add`, `place_order`, `fill_order`) has `expires_at`: act before it or skip it. Every other change
+  (a moved stop or target, a reduction, a close, a changed, cancelled or expired order) has none and is carried out
+  however late it is read, by whoever holds that position or order (same `position_id`); skip it if you skipped the entry.
+- An add or a reduction is a share of what you hold: `quantity_change / (quantity - quantity_change)`. Using the book's
+  own number of coins, a copy that skipped an add ends up on the other side of the trade.
+- `place_order` and `replace_order` carry `order_type`: `limit` or `stop`. A stop entry sent as a limit order fills at
+  once. `order_expires_at` says until when the order stands.
+- `set_levels` names only the level that moved, and nothing when neither did.
+- On a crypto autopilot a decision a rule changed (a close that became a hold) reads as what was done, in updates and in
+  `GET /v1/autopilots/{id}/analyses` (`conclusion.rationale` is that sentence). `next_analysis` on the autopilot is the
+  time its timeframe really decides at, and only while it runs.
 
 ## Run one agent now
 
@@ -194,7 +213,7 @@ and decision agents answer `analysis.completed` with `skipped: market_closed`.
 - `PATCH /v1/autopilots/{id}` with any of `timeframe`, `models`, `intervals`, `language`, `ai_position_control`.
   `timeframe` behaves like the `set_timeframe` action (same values, closes the book first); `ai_position_control: false`
   cancels the resting order and closes the open position (`close_reason: user_disabled`, no notification, still in the
-  event log).
+  event log and, on a crypto autopilot, in `GET /v1/updates`).
 - `POST /v1/autopilots/{id}/stop`, `POST /v1/autopilots/{id}/start` (restart, same checks as create; a crypto autopilot
   still set to `1m` or `5m` is 400 `invalid_parameter`: `PATCH` its `timeframe` first), `DELETE /v1/autopilots/{id}` (on request) (archive; must be stopped)
 
