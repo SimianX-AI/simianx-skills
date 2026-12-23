@@ -4,6 +4,14 @@ The version here, in `skills/simianx/SKILL.md` (`metadata.version`), in `example
 in every plugin manifest (see `RELEASING.md`) and in the git tag is always the same number; `scripts/check_version.py` refuses a release when they differ. The API
 publishes the same number at `GET /v1/skill` and answers `426` to skills older than its minimum.
 
+## 1.0.22 - 2026-12-22
+
+- Changed: crypto autopilots run on `15m 1H 4H 1D`; on `1m` and `5m` trading fees take too much of each trade. Creating, patching, `set_timeframe` or restarting a crypto autopilot on `1m` / `5m` answers 400 `invalid_parameter` with `data.allowed`; without a timeframe, a saved `1m` / `5m` starts on `15m` with its balanced intervals. One already running on `1m` / `5m` manages what it holds and opens nothing new. Quick reads, live sessions, candles and indicators keep `1m` and `5m` (`references/autopilots.md`).
+- Changed: a crypto position nobody watches (autopilot stopped, live page closed) closes at market after 12 hours on 15m, 24 hours on 1H, 5 days on 4H and 1D (`close_reason: connection_closed`); it was five candles.
+- Changed: a crypto autopilot's paper position pays the perpetual's fee, also on a spot pair quoted in USD or a USD stablecoin (a coin without a perpetual pays its spot fee).
+- Removed: `timing_gate` has no effect (still accepted); it only acted on `1m`.
+- Changed: `references/news.md` says a news request costs the same however many symbols it names, so a watchlist goes in one `symbols=` list, not one request per symbol.
+
 ## 1.0.21 - 2026-12-19
 
 - Added: a `402` for this key's own limit (`budget_exceeded`, `call_over_cap`) carries `data.actions.edit_key`, the website's key page where the person raises the limit (a key cannot raise its own), and `budget_exceeded` carries `data.budget_resets_at` (the key's UTC day or calendar month). The plan links stay, but they are for points; the account may still have points (`references/billing.md`).
