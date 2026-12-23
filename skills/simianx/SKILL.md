@@ -51,7 +51,7 @@ in `data` have a fixed meaning, `_pending` and `_skill_update` (see Rules). Ever
 - **Sector Watch**: primary-source catalysts per sector: calendar (PDUFA dates, advisory committees, trial readouts),
   events with severity 1–4 and direction, constituents, drug assets, follows. Live sector: biopharma. `references/sectors.md`.
 - **Markets**: US stocks and ETFs (13,000+ instruments, timeframes `1H 1D 1W 1mo`) and crypto (5,600+ pairs,
-  spot and USDT/USD/USDC perpetuals, a bare `BTC` means the perpetual, a pair id such as `BTC-USDT-SWAP` or `BTC/USD` that exact one; timeframes `1m 5m 15m 1H 4H 1D`; crypto autopilots run on `15m 1H 4H 1D`).
+  spot and USDT/USD/USDC perpetuals, a bare `BTC` means the perpetual, a pair id such as `BTC-USDT-SWAP` or `BTC/USD` that exact one; timeframes `1m 5m 15m 1H 4H 1D`).
 - **Models**: every analysis runs on the user's saved setup (`GET /v1/settings`: per market, each agent's model,
   the timeframe and run intervals; the website shows the same). Paid plans pick from 50+ models (`GET /v1/models`).
 - **Daily reward**: each account has a free daily reward (no purchase, no money involved), the same as the website's

@@ -28,27 +28,34 @@ below resumes from the event cursor and checks `expires_at`, when present, befor
 {"asset": "crypto", "symbol": "BTC",
  "agents": ["indicator", "intelligence", "fundamental", "decision"],
  "intervals": {"indicator": 900, "decision": 900},
- "ai_position_control": true, "language": "en"}
+ "ai_position_control": true, "timing_gate": false,
+ "language": "en"}
 ```
 
 - `asset`: `crypto` or `stock`; `symbol`: `BTC`, `BTC-USDT-SWAP`, `NVDA`.
-- `timeframe`: crypto `15m 1H 4H 1D` (the AI does not trade on `1m` and `5m`, where fees take too much of each trade:
-  400 `invalid_parameter` with `data.allowed`); stock `1H 1D 1W 1mo`. Default: the saved one (`GET /v1/settings`), or
-  `15m` with its balanced intervals when that is `1m` or `5m`. An older autopilot still running on `1m` or `5m` manages
-  what it holds and opens nothing new.
+- `timeframe`: crypto `1m 5m 15m 1H 4H 1D`; stock `1H 1D 1W 1mo`. Default: the saved one (`GET /v1/settings`).
 - Models: the user's saved setup (`GET /v1/settings`); `models` `{agent: model_id}` overrides per agent for this autopilot
   (paid plans; ids from `GET /v1/models`, `live.crypto` / `live.stock` lists; an unknown id is 400 `invalid_parameter` with
   `data.allowed`). `PATCH /v1/autopilots/{id}` with `models` changes them for the next cycles.
-- `intervals` are seconds per agent (≥ 30; fundamental ≥ 1800; ≤ 86400, out-of-range values are clamped). Without them the account's saved
-  ones apply, or the balanced ones of the autopilot's timeframe when the saved timeframe is `1m` or `5m`.
+- `intervals` are seconds per agent (≥ 30; fundamental ≥ 1800; ≤ 86400, out-of-range values are clamped). Without them the account's saved defaults apply.
 - `ai_position_control` (default true): the decision agent opens, moves and closes a paper position; `position.changed`
   events follow. On crypto it goes long and short and pays the perpetual's fee, also on a spot pair quoted in USD or a
   USD stablecoin (a coin without a perpetual pays its spot fee). There is no webhook option: follow the autopilot
   through the updates feed or its event stream.
-- `timing_gate` (crypto): accepted, no effect. It only acted on 1m, and autopilots no longer run there.
-- `skipped: "extension_guard"` (crypto): on 1H and 4H the decision may skip an entry while price is stretched far
+- `timing_gate` (crypto, default false): while the autopilot holds no position and no resting order, our timing-gate
+  model scores each decision candle before the indicator and decision agents run. Gated timeframes are the ones the
+  active model has a threshold for (now 1m only: 5m and 15m ignore `timing_gate` and trade on their own entry rules,
+  1H and 4H have no threshold); others run as usual. Below the threshold both agents skip that candle without a model call:
+  - the decision answers `analysis.completed` with `skipped: "timing_gate"`, `model` (the gate model, `SX-1`; a
+    retrained model becomes `SX-2`, …), `conclusion.gate` (`passed: false`, `score`, `threshold`, `candle_close`,
+    `timeframe`, `model_name`; `score` / `threshold` may be null) and `points`: 0.05 the first time the candle is
+    skipped, 0 when a manual `run` hits the same candle again (one charge per candle);
+  - the indicator answers `analysis.completed` with `skipped: "timing_gate"` and no new report: the latest
+    indicator report stays the current one.
+  A manual `run` goes through the gate too; breaking-news decisions are not gated.
+- `skipped: "extension_guard"` (crypto): on 1m, 1H and 4H the decision may skip an entry while price is stretched far
   from its recent range (no position opened that candle, 0 points; `conclusion.gate` has the reading and its limit,
-  `score` and `threshold`); 15m never skips for it, and 1D has no reading.
+  `score` and `threshold`); 5m and 15m never skip for it, and 1D has no reading.
 - Answer: `data.autopilot` (id; session_id, the session it runs on: `/v1/live/sessions/{id}` answers 404 for it; every `/v1/autopilots/{id}` path also accepts this session id; status, models, intervals…), `data.cursor` (start reading events here), `data.events_url`,
   `data.next_step` (keep following). Ask the human before starting one that manages a paper position.
 - Limits: running autopilots per plan (Free 0: 403 `plan_required`, Starter 2, Plus 3, Pro 10); all in use: 409
@@ -57,7 +64,8 @@ below resumes from the event cursor and checks `expires_at`, when present, befor
   starting a second one.
 - Stopping or archiving ends the analysis, not the paper book: an open position keeps its stop and target and a
   resting order can still fill. A crypto position nobody watches (autopilot stopped, live page closed) closes at market
-  after 12 hours on 15m, 24 hours on 1H, 5 days on 4H and 1D (`close_reason: connection_closed`). To be flat, `close`
+  after five candles on 1m and 5m (5 and 25 minutes), 12 hours on 15m, 24 hours on 1H, 5 days on 4H and 1D
+  (`close_reason: connection_closed`). To be flat, `close`
   and `cancel_order` first (actions below); archive is undone by `POST /v1/autopilots/{id}/start`.
 
 ## Read the event log
@@ -84,8 +92,8 @@ Cursors are stable for 7 days (the stream holds the recent tail; older cursors a
 ## History
 
 - `GET /v1/autopilots/{id}/analyses?agent=decision&limit=20&before=<timestamp>&include=text`
-  (rows with `agent: "gate"` are decision candles that were skipped: by chase protection, `extension_guard`, or in
-  older history by the timing gate; `?agent=decision` lists them with the decisions. `gate` is not a filter value of
+  (rows with `agent: "gate"` are decision candles that were skipped: by the timing gate, chase protection or
+  `extension_guard`; `?agent=decision` lists them with the decisions. `gate` is not a filter value of
   its own: `?agent=gate` is 400 `invalid_parameter`)
 - `GET /v1/autopilots/{id}/positions?status=open|closed&limit=20` (positions with their operations; the AI's hold checks
   are summed per position as `holds` and `last_hold`, `include=holds` lists them all)
@@ -112,7 +120,7 @@ never send one.
 | `place_order` | `side`, `order_type` (`limit`; crypto also `stop`), `price`, `quantity` or `notional_usd`, `stop_loss?`, `take_profit?`, `expires_in?` (s, default 86400) | a limit waits below (long) / above (short) the market, a stop the other way; filled by the monitors, `position.changed` `fill_order` follows |
 | `replace_order` | any of `price`, `stop_loss`, `take_profit`, `expires_in` (stock also `quantity`) | 409 `no_pending_order` when nothing rests |
 | `cancel_order` | – | |
-| `set_timeframe` | `timeframe` | cancels the resting order and closes the position (`close_reason: timeframe_changed`) first, then moves the autopilot; `data.closed_position`, `data.cancelled_order`. Crypto: `15m 1H 4H 1D`, anything else is 400 `invalid_parameter` and closes nothing |
+| `set_timeframe` | `timeframe` | cancels the resting order and closes the position (`close_reason: timeframe_changed`) first, then moves the autopilot; `data.closed_position`, `data.cancelled_order` |
 
 Every answer carries `data.position`, `data.pending_order`, `data.capital` (`initial`, `realized_pnl`, `occupied`,
 `available`) and `data.cursor`. `open`, `add`, `place_order` and `set_timeframe` need a running autopilot (409
@@ -208,16 +216,16 @@ the run is queued and its result arrives in the event log as `analysis.completed
 schedule continues from that completion). 409 `run_in_progress` while that agent is queued or running, 429
 `run_too_soon` (with `Retry-After`) within 60 s of its last result, 409 `state_conflict` while the owner has the live
 page open on the same session (it runs the agents itself). On a stock autopilot outside market hours the indicator
-and decision agents answer `analysis.completed` with `skipped: market_closed`.
+and decision agents answer `analysis.completed` with `skipped: market_closed`. With `timing_gate` on, the indicator and
+decision agents answer `analysis.completed` with `skipped: timing_gate` on a candle the gate skips (see Start).
 
 ## Control
 
 - `GET /v1/autopilots` (`?status=running`, `?archived=1`), `GET /v1/autopilots/{id}`
-- `PATCH /v1/autopilots/{id}` with any of `timeframe`, `models`, `intervals`, `language`, `ai_position_control`.
+- `PATCH /v1/autopilots/{id}` with any of `timeframe`, `models`, `intervals`, `timing_gate`, `language`, `ai_position_control`.
   `timeframe` behaves like the `set_timeframe` action (same values, closes the book first); `ai_position_control: false`
   cancels the resting order and closes the open position (`close_reason: user_disabled`, no notification, still in the
   event log and, on a crypto autopilot, in `GET /v1/updates`).
-- `POST /v1/autopilots/{id}/stop`, `POST /v1/autopilots/{id}/start` (restart, same checks as create; a crypto autopilot
-  still set to `1m` or `5m` is 400 `invalid_parameter`: `PATCH` its `timeframe` first), `DELETE /v1/autopilots/{id}` (on request) (archive; must be stopped)
+- `POST /v1/autopilots/{id}/stop`, `POST /v1/autopilots/{id}/start` (restart, same checks as create), `DELETE /v1/autopilots/{id}` (on request) (archive; must be stopped)
 
 Stops from the web app also appear as `autopilot.stopped` in the log, so a runner always learns about them.
