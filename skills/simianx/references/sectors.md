@@ -34,7 +34,7 @@ exists, `title_en` is always the English original. All sector endpoints need sco
 - `from` / `to`: dates (inclusive). `status`: `scheduled` | `done` | `cancelled`. `kind`: one of the sector's
   `calendar_kinds` (biopharma: `pdufa`, `adcomm`, `readout`, `trial_completion`, `conference`). `stock`: ticker.
   `since`: ISO 8601, only items created or updated after it (poll with the `newest` value of the previous answer).
-- Items: id, kind, date, date_precision (`day` | `month` | `quarter`), date_history[] (earlier dates when the item
+- Items: id, kind, date, date_precision (`day` | `month` | `quarter` | `half`), date_history[] (earlier dates when the item
   moved), title, title_en, status, outcome, decided_on, confidence (`sourced` | `inferred` | `unsourced`),
   source_kind, source_url, stock{ticker, name, market_cap, cap_tier}, asset{slug, name}, payload, updated_at.
 - `outcome` (empty unless `status` is `done`): `approved` or `crl` (FDA decision), `voted` (advisory committee voted,
@@ -43,7 +43,8 @@ exists, `title_en` is always the English original. All sector endpoints need sco
 - `decided_on`: the New York day (`YYYY-MM-DD`) the outcome came out; null unless `status` is `done`, and null when
   nothing tells. An early decision moves `date` to that day; an on-time or late one leaves `date` as scheduled, so
   compare the two to say whether the decision came early, on time or late.
-- A `quarter` or `month` precision means the company gave a window, not a day; do not present it as a date.
+- A `month`, `quarter` or `half` precision means the company gave a window, not a day; do not present it as a date.
+  `date` is the window's first day: `quarter` 2027-04-01 is Q2 2027, `half` 2027-07-01 is H2 2027 (July to December).
 
 ## Events (0.3 points; 0.05 when `since` is given and nothing is new)
 
