@@ -193,6 +193,9 @@ you skipped its entry, skip these too), `data`:
   own number of coins, a copy that skipped an add ends up on the other side of the trade.
 - `place_order` and `replace_order` carry `order_type`: `limit` or `stop`. A stop entry sent as a limit order fills at
   once. `order_expires_at` says until when the order stands.
+- Follow a position only if your entry was really carried out, and do not act again on the `fill_order` of an order you
+  already rest at the exchange (it fills there by itself; acting again doubles the size). Send closes and reductions
+  reduce-only. `examples/runner/runner.py` does this: an entry counts only when `--exec` exits 0.
 - `set_levels` names only the level that moved, and nothing when neither did.
 - On a crypto autopilot a decision a rule changed (a close that became a hold) reads as what was done, in updates and in
   `GET /v1/autopilots/{id}/analyses` (`conclusion.rationale` is that sentence). `next_analysis` on the autopilot is the

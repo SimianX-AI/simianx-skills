@@ -7,6 +7,8 @@ cursor on disk and never acts on an expired entry. Only entries (open, add, plac
 they are held back by the per-trade and daily loss caps: a moved stop or target, a reduction, a close or an order change
 is passed on however late, but only for a position whose entry this runner passed on (same position_id). When the
 autopilot stops or pauses for budget it keeps following until the positions it passed on are closed, then exits.
+An entry counts as passed on only when --exec exits 0 (or the webhook answers 2xx); a timeout counts as passed on, with
+a warning. The fill_order of an order passed on before is not run again: that order fills at your exchange by itself.
 
     export SIMIANX_API_KEY=simx_live_...
     python3 runner.py --autopilot <id> --exec './notify.sh {operation} {side} {symbol} {quantity} {price}'
@@ -35,6 +37,7 @@ START_TYPES = {"autopilot.started"}
 ENTRY_OPS = {"open", "add", "place_order", "fill_order"}  # the only ones with expires_at and under the caps
 NEW_POSITION_OPS = {"open", "place_order", "fill_order"}  # may begin a position this runner follows
 ENDING_STATUSES = {"closed", "force_closed", "cancelled"}
+DONE, FAILED, UNKNOWN = "done", "failed", "unknown"
 
 
 def call(path, key, method="GET", body=None, timeout=45):
@@ -114,23 +117,46 @@ def act(args, ev):
               "stop_loss": d.get("stop_loss"), "take_profit": d.get("take_profit"), "order_type": d.get("order_type"),
               "order_expires_at": d.get("order_expires_at"), "position_id": d.get("position_id"),
               "event_id": ev.get("id"), "autopilot_id": ev.get("autopilot_id")}
+    """Pass the event on; returns DONE (carried out), FAILED (not carried out) or UNKNOWN (a timeout or a lost
+    connection: it may or may not have been carried out). --exec: exit code 0 = carried out, any other = not.
+    --webhook: a 2xx answer = carried out, any other status = not."""
+    results = []
     if args.webhook:
         req = urllib.request.Request(args.webhook, method="POST", data=json.dumps(ev).encode(),
                                      headers={"Content-Type": "application/json", "User-Agent": "simianx-runner/1.0"})
-        with urllib.request.urlopen(req, timeout=20) as res:
-            print(f"[runner] webhook {res.status} for {fields['operation']} {fields['symbol']}", flush=True)
+        try:
+            with urllib.request.urlopen(req, timeout=20) as res:
+                print(f"[runner] webhook {res.status} for {fields['operation']} {fields['symbol']}", flush=True)
+                results.append(DONE if 200 <= res.status < 300 else FAILED)
+        except urllib.error.HTTPError as exc:
+            print(f"[runner] webhook {exc.code} for {fields['operation']} {fields['symbol']}: not carried out", file=sys.stderr)
+            results.append(FAILED)
+        except Exception as exc:  # noqa: BLE001  (timeout, connection lost)
+            print(f"[runner] webhook for {fields['operation']} {fields['symbol']} gave no answer: {exc}", file=sys.stderr)
+            results.append(UNKNOWN)
     if args.exec:
         cmd = args.exec.format(**{k: ("" if v is None else v) for k, v in fields.items()})
         print(f"[runner] exec: {cmd}", flush=True)
         env = {**os.environ, "SIMIANX_EVENT": json.dumps(ev)}
-        subprocess.run(shlex.split(cmd), check=False, env=env, timeout=args.exec_timeout)
+        try:
+            rc = subprocess.run(shlex.split(cmd), check=False, env=env, timeout=args.exec_timeout).returncode
+            results.append(DONE if rc == 0 else FAILED)
+            if rc != 0:
+                print(f"[runner] exec exited {rc} for {fields['operation']}: not carried out", file=sys.stderr)
+        except subprocess.TimeoutExpired:
+            print(f"[runner] exec timed out after {args.exec_timeout}s for {fields['operation']}", file=sys.stderr)
+            results.append(UNKNOWN)
+    return UNKNOWN if UNKNOWN in results else FAILED if FAILED in results else DONE
 
 
 def main():
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     p.add_argument("--autopilot", required=True, help="autopilot id")
     p.add_argument("--exec", help="command template; fields: {operation} {side} {symbol} {quantity} {share} {price} {stop_loss} {take_profit} "
-                                     "{order_type} {order_expires_at} {position_id}")
+                                     "{order_type} {order_expires_at} {position_id}. Exit 0 only when it was carried out: an entry "
+                                     "that exits non-zero is not followed (exit non-zero on place_order if you cannot rest "
+                                     "orders, and you get the fill_order instead); the fill_order of an order passed on "
+                                     "before is not run again (your exchange fills it). Close and reduce reduce-only.")
     p.add_argument("--webhook", help="POST every acted event here")
     p.add_argument("--types", default="position.changed", help="comma list of event types to act on")
     p.add_argument("--max-trade-usd", type=float, default=0, help="skip entries whose value exceeds this (0 = no cap)")
@@ -211,6 +237,11 @@ def main():
                 continue
             d = ev.get("data", {})
             op, pid = d.get("operation"), d.get("position_id")
+            if etype == "position.changed" and op == "fill_order" and pid in held:
+                # the order passed on before rests at the exchange and fills there by itself: running it again doubles it
+                print(f"[runner] fill_order {pid}: the order passed on before has filled; not run again", flush=True)
+                state.data["seen"] = (state.data["seen"] + [ev["id"]])[-500:]
+                continue
             if etype == "position.changed":
                 if op in ENTRY_OPS:
                     exp = parse_ts(ev.get("expires_at"))
@@ -232,12 +263,23 @@ def main():
                     print(f"[runner] skip {op} of position {pid}: its entry was not passed on", flush=True)
                     continue
             try:
-                act(args, ev)
+                outcome = act(args, ev)
             except Exception as exc:  # noqa: BLE001
                 print(f"[runner] action failed for {ev['id']}: {exc}", file=sys.stderr)
+                outcome = UNKNOWN
             if etype == "position.changed":
                 if op in NEW_POSITION_OPS and pid and pid not in held:
-                    held.append(pid)
+                    if outcome == DONE:
+                        held.append(pid)
+                    elif outcome == UNKNOWN:
+                        held.append(pid)  # keep its stop moves and close coming
+                        print(f"[runner] WARNING: {op} {pid} gave no answer; following it as held: check your account",
+                              file=sys.stderr)
+                    else:
+                        print(f"[runner] {op} {pid} not carried out: its later changes are skipped", flush=True)
+                elif outcome != DONE:
+                    print(f"[runner] WARNING: {op} {pid} {'gave no answer' if outcome == UNKNOWN else 'not carried out'}: "
+                          "check your account", file=sys.stderr)
                 if d.get("status") in ENDING_STATUSES and pid in held:
                     held.remove(pid)
             pnl = d.get("pnl_at_operation")
