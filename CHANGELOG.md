@@ -4,6 +4,10 @@ The version here, in `skills/simianx/SKILL.md` (`metadata.version`), in `example
 in every plugin manifest (see `RELEASING.md`) and in the git tag is always the same number; `scripts/check_version.py` refuses a release when they differ. The API
 publishes the same number at `GET /v1/skill` and answers `426` to skills older than its minimum.
 
+## Unreleased
+
+- Changed: polling `GET /v1/auth/link/{link_id}` with something that cannot be a link id (PowerShell reads `$id?wait=30` as a variable `id?wait`, so the path ends in `=30`) answers `400 link_id_invalid` with how to write it (`${id}?wait=30`); it used to answer `expired`, and the agent started over with the same mistake. `SKILL.md` and `references/auth.md` say so.
+
 ## 1.0.22 - 2026-12-22
 
 - Changed: a crypto position nobody watches (autopilot stopped, live page closed) closes at market after 12 hours on 15m, 24 hours on 1H, 5 days on 4H and 1D (`close_reason: connection_closed`); it was five candles, as it stays on 1m and 5m (5 and 25 minutes).

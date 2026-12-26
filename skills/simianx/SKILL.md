@@ -82,6 +82,8 @@ in `data` have a fixed meaning, `_pending` and `_skill_update` (see Rules). Ever
      your platform ends your turn as soon as you reply, say in the same message: "approve it, then tell me
      'approved' and I will continue", and poll the moment the user's next message arrives, whatever it says. An
      approved answer's `notify` tells you what to do next; the token is the only thing to store.
+     In PowerShell put the id in braces, `"$API/v1/auth/link/${id}?wait=30"`: `$id?wait` is read as one variable
+     named `id?wait` and the call goes out without the id (the same holds for every `{id}?…` address).
    - **Email code** (no browser needed): ask for the user's email, `POST /v1/auth/code {"email", "framework"}`, ask
      the user for the 6-digit code from the email, then `POST /v1/auth/key {"email", "code", "framework", "key":
      {"name"}}` → `data.token` (no budget unless the user asks for one). An address without an account becomes one. `mfa_required` →
