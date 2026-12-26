@@ -250,7 +250,7 @@ The one-pass endpoint `POST /v1/analysis/live` of skills before 1.0.6 still answ
 `POST /v1/feedback {"message": "...", "category": "bug|feature|pricing|docs|data|other", "endpoint": "<key>", "request_id": "<X-Request-Id>"}`
 when something is wrong, missing or confusing. We read every message; we do not reply individually for now, so do not
 wait for an answer. Keep it civil and factual (abusive text is refused and not stored); never include keys, personal
-data or secrets. 20 messages a day per key; `GET /v1/feedback` lists what you already sent.
+data or secrets. 20 messages a day per account (all its keys together); `GET /v1/feedback` lists what you already sent.
 
 ## Minimal loop
 

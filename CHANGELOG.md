@@ -6,6 +6,8 @@ publishes the same number at `GET /v1/skill` and answers `426` to skills older t
 
 ## Unreleased
 
+- Changed: `POST /v1/feedback` allows 20 messages a day per account (it was per key).
+- Added: a live session's socket closes with 1008 when one address sends more than 600 frames or 256 KB in 10 seconds over all its sockets or keeps more than 60 open, and with 1009 on a frame over 64 KB (`references/live.md`). A request body is at most 2 MB and is always read as UTF-8.
 - Changed: polling `GET /v1/auth/link/{link_id}` with something that cannot be a link id (PowerShell reads `$id?wait=30` as a variable `id?wait`, so the path ends in `=30`) answers `400 link_id_invalid` with how to write it (`${id}?wait=30`); it used to answer `expired`, and the agent started over with the same mistake. `SKILL.md` and `references/auth.md` say so.
 
 ## 1.0.22 - 2026-12-22
