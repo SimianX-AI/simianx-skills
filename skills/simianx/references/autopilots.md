@@ -94,7 +94,8 @@ Cursors are stable for 7 days (the stream holds the recent tail; older cursors a
 - `GET /v1/autopilots/{id}/analyses?agent=decision&limit=20&before=<timestamp>&include=text`
   (rows with `agent: "gate"` are decision candles that were skipped: by the timing gate, chase protection or
   `extension_guard`; `?agent=decision` lists them with the decisions. `gate` is not a filter value of
-  its own: `?agent=gate` is 400 `invalid_parameter`)
+  its own: `?agent=gate` is 400 `invalid_parameter`). `before` pages back: pass the `cursor` the last page
+  returned, or a time in unix seconds, unix milliseconds or ISO 8601 (`2026-12-17T11:10:00Z`).
 - `GET /v1/autopilots/{id}/positions?status=open|closed&limit=20` (positions with their operations; the AI's hold checks
   are summed per position as `holds` and `last_hold`, `include=holds` lists them all)
 - `GET /v1/autopilots/{id}` and `…/positions` also carry `data.capital`: the paper balance it started with and what it
