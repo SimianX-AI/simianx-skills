@@ -4,8 +4,10 @@ The version here, in `skills/simianx/SKILL.md` (`metadata.version`), in `example
 in every plugin manifest (see `RELEASING.md`) and in the git tag is always the same number; `scripts/check_version.py` refuses a release when they differ. The API
 publishes the same number at `GET /v1/skill` and answers `426` to skills older than its minimum.
 
-## Unreleased
+## 1.0.23 - 2026-12-31
 
+- Changed: an autopilot stopped because its key spent its own day or month budget says so: `autopilot.stopped` has `data.reason: budget_exceeded` and `autopilot.paused_budget` names the key, the budget and `budget_resets_at` (`references/autopilots.md`); the update and the email say the same. It was told as the account's points running out. A key the user revoked no longer caps the autopilots it started.
+- Added: a broker's instrument name (`ADAUSDm`, `AAPL.m`, `BTCUSD.`) is read as the code inside it in every call that takes a symbol and in `GET /v1/instruments/search`. A `404 symbol_not_found` carries `data.hint`: `is_stock` / `is_crypto` with `data.try` when the symbol is the other market, `not_covered` with `data.market` (forex, index, commodity, a_share) for a market SimianX does not cover; search answers `not_covered` on such an empty result (`SKILL.md`, `references/data.md`).
 - Changed: `GET /v1/autopilots/{id}/analyses?before=` takes the `cursor` a page returned, unix seconds, unix milliseconds or an ISO 8601 time (`references/autopilots.md`); it took only seconds, refused an ISO time and read milliseconds as seconds, which returned the newest page instead of the older one.
 - Changed: `POST /v1/feedback` allows 20 messages a day per account (it was per key).
 - Added: a live session's socket closes with 1008 when one address sends more than 600 frames or 256 KB in 10 seconds over all its sockets or keeps more than 60 open, and with 1009 on a frame over 64 KB (`references/live.md`). A request body is at most 2 MB and is always read as UTF-8.

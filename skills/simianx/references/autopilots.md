@@ -80,7 +80,11 @@ below resumes from the event cursor and checks `expires_at`, when present, befor
 | `limit` | ≤ 200 |
 | `stream=1` | server-sent events instead (`id:` = cursor, `event:` = type; `event: reconnect` → reconnect with the last id) |
 
-Event types: `autopilot.started`, `autopilot.stopped` (`data.reason`: requested | insufficient_points), `autopilot.paused_budget`,
+Event types: `autopilot.started`, `autopilot.stopped` (`data.reason`: requested | insufficient_points | budget_exceeded), `autopilot.paused_budget`
+(`data.remaining_points` when the account's points ran out; `data.reason: budget_exceeded` with `window` today | month,
+`budget_points`, `key`, `key_name`, `budget_resets_at` and `edit_key_url` when the key that started it spent its own
+budget: the account may still have points; say which key and when it starts over; it does not restart by itself; a
+key the user revoked caps nothing),
 `autopilot.config_updated`, `autopilot.action` (what the API was told to do by hand: `data.action`, `data.agent` for runs), `analysis.completed` (`data.agent`, `data.conclusion`, `data.proposal` for the decision agent, `data.points`),
 `analysis.failed`, `signal.fired` (a long/short proposal: side, confidence, entry_price, stop_loss, take_profit; `expires_at` set),
 `position.changed` (`data.operation`: open | add | reduce | close | close_and_reverse | update_sl | update_tp | update_both |

@@ -30,7 +30,7 @@ import urllib.request
 from datetime import date, datetime, timezone
 
 API = os.environ.get("SIMIANX_API", "https://service.simianx.ai")
-SKILL_VERSION = "1.0.22"  # keep equal to skills/simianx/SKILL.md metadata.version
+SKILL_VERSION = "1.0.23"  # keep equal to skills/simianx/SKILL.md metadata.version
 SKILL_URL = "https://www.simianx.ai/SKILL.md"
 STOP_TYPES = {"autopilot.stopped", "autopilot.paused_budget"}
 START_TYPES = {"autopilot.started"}
